@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors"; // a React (5173-as port) más porton fut, mint a szerver (3000-es port), és enélkül a böngésző blokkolja a kéréseket
 import authRoutes from "./routes/authRoutes.js";
-import eventRoutes from "./routes/event.Routes.js";
+import eventRoutes from "./routes/eventRoutes.js";
 
 const app = express();
 app.use(cors());
