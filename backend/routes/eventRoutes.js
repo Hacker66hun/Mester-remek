@@ -1,123 +1,72 @@
 import express from "express";
-import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 
 const router = express.Router();
 
-function makeToken(id, username) {
-  return jwt.sign({ id, username }, process.env.JWT_SECRET, { expiresIn: "7d" });
-}
-
-// a felhasználó adatai egyenleggel és szerepkörökkel
-async function getUserData(id) {
-  const [users] = await db.query(
-    "SELECT u.id, u.username, w.balance FROM users u JOIN wallets w ON w.user_id = u.id WHERE u.id = ?",
-    [id]
-  );
-  const [roles] = await db.query(
-    "SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ?",
-    [id]
-  );
-  return { ...users[0], roles: roles.map((r) => r.name) };
-}
-
-router.post("/register", async (req, res) => {
-  const { username, email, password, firstName, lastName, birthDate, idCard } = req.body || {};
-
-  if (!username || username.length < 3 || username.length > 40) {
-    return res.status(400).json({ error: "A felhasználónév 3 és 40 karakter között legyen." });
-  }
-  if (!email || !email.includes("@")) {
-    return res.status(400).json({ error: "Adj meg egy érvényes e-mail-címet." });
-  }
-  if (!firstName || !lastName) {
-    return res.status(400).json({ error: "Vezeték és keresztnév kötelező." });
-  }
-  if (!/^\d{6}[A-Za-z]{2}$/.test(idCard || "")) {
-    return res.status(400).json({ error: "Az igazolványszám formátuma: 123456AB" });
-  }
-  if (!password || password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-    return res.status(400).json({ error: "A jelszó legalább 8 karakter legyen, betűt és számot is tartalmazzon." });
-  }
-
-  const limit = new Date();
-  limit.setFullYear(limit.getFullYear() - 18);
-  if (!birthDate || new Date(birthDate) > limit) {
-    return res.status(400).json({ error: "Csak 18 éves vagy idősebb személy regisztrálhat." });
-  }
-
-  const hash = await bcrypt.hash(password, 10);
-  const conn = await db.getConnection();
-
-  try {
-    await conn.beginTransaction();
-
-    const [user] = await conn.query(
-      "INSERT INTO users (username, email, password_hash, first_name, last_name, date_of_birth, id_card_number, status, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', NOW())",
-      [username, email, hash, firstName, lastName, birthDate, idCard.toUpperCase()]
-    );
-
-    await conn.query(
-      "INSERT INTO user_roles (user_id, role_id) SELECT ?, id FROM roles WHERE name = 'customer'",
-      [user.insertId]
-    );
-
-    // új fiók 5000 VCR demó egyenleget kap
-    const [wallet] = await conn.query("INSERT INTO wallets (user_id, balance) VALUES (?, 5000)", [user.insertId]);
-    await conn.query(
-      "INSERT INTO wallet_transactions (wallet_id, transaction_type, amount, balance_before, balance_after, description) VALUES (?, 'demo_credit', 5000, 0, 5000, 'Demó kezdőegyenleg')",
-      [wallet.insertId]
-    );
-
-    await conn.commit();
-
-    res.status(201).json({
-      token: makeToken(user.insertId, username),
-      user: await getUserData(user.insertId),
-    });
-  } catch (err) {
-    await conn.rollback();
-    if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({ error: "A felhasználónév, az e-mail vagy az igazolványszám már foglalt." });
-    }
-    console.error(err);
-    res.status(500).json({ error: "Szerverhiba" });
-  } finally {
-    conn.release();
-  }
+router.get("/sports", async (req, res) => {
+  const [rows] = await db.query("SELECT id, name, slug FROM sports WHERE is_active = 1");
+  res.json(rows);
 });
 
-router.post("/login", async (req, res) => {
-  const { login, password } = req.body || {};
-
-  if (!login || !password) {
-    return res.status(400).json({ error: "Add meg a felhasználónevet és a jelszót." });
-  }
-
+router.get("/competitions", async (req, res) => {
   const [rows] = await db.query(
-    "SELECT id, username, password_hash, status FROM users WHERE username = ? OR email = ?",
-    [login, login]
+    "SELECT c.id, c.name, s.slug AS sport FROM competitions c JOIN sports s ON s.id = c.sport_id WHERE c.is_active = 1 ORDER BY c.name"
   );
-  const user = rows[0];
-
-  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-    return res.status(401).json({ error: "Hibás felhasználónév vagy jelszó." });
-  }
-  if (user.status !== "active") {
-    return res.status(403).json({ error: "A fiók nem aktív." });
-  }
-
-  await db.query("UPDATE users SET last_login_at = NOW() WHERE id = ?", [user.id]);
-
-  res.json({
-    token: makeToken(user.id, user.username),
-    user: await getUserData(user.id),
-  });
+  res.json(rows);
 });
 
-// bejelentkezett felhasználó adatai (az oldal újratöltésekor kell)
-router.get("/me", auth, async (req, res) => {
-  res.json(await getUserData(req.user.id));
+router.get("/events", async (req, res) => {
+  const [events] = await db.query(
+    `SELECT e.id, e.scheduled_start, e.betting_closes_at, e.status, e.home_score, e.away_score,
+            e.clock, e.is_featured, e.is_betting_enabled, e.venue,
+            s.slug AS sport, c.id AS competition_id, c.name AS competition
+     FROM events e
+     JOIN sports s ON s.id = e.sport_id
+     JOIN competitions c ON c.id = e.competition_id
+     ORDER BY e.scheduled_start`
+  );
+
+  const [teams] = await db.query(
+    "SELECT ep.event_id, ep.side, p.name FROM event_participants ep JOIN participants p ON p.id = ep.participant_id"
+  );
+
+  // csak a fő piac kimenetelei (1X2 vagy győztes)
+  const [outcomes] = await db.query(
+    `SELECT m.event_id, o.id, o.outcome_key AS \`key\`, o.name, o.current_odds AS odds
+     FROM markets m
+     JOIN market_outcomes o ON o.market_id = m.id
+     WHERE m.is_main_market = 1
+     ORDER BY o.id`
+  );
+
+  const result = events.map((e) => {
+    const home = teams.find((t) => t.event_id === e.id && t.side === "home");
+    const away = teams.find((t) => t.event_id === e.id && t.side === "away");
+    const closes = e.betting_closes_at || e.scheduled_start;
+    const canBet = e.status === "scheduled" && Boolean(e.is_betting_enabled) && new Date(closes) > new Date();
+
+    return {
+      id: e.id,
+      sport: e.sport,
+      competitionId: e.competition_id,
+      competition: e.competition,
+      home: home.name,
+      away: away.name,
+      start: e.scheduled_start,
+      closes: closes,
+      status: e.status,
+      homeScore: e.home_score,
+      awayScore: e.away_score,
+      clock: e.clock,
+      featured: Boolean(e.is_featured),
+      venue: e.venue,
+      canBet: canBet,
+      outcomes: outcomes
+        .filter((o) => o.event_id === e.id)
+        .map((o) => ({ id: o.id, key: o.key, name: o.name, odds: o.odds })),
+    };
+  });
+
+  res.json(result);
 });
 
 export default router;
