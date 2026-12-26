@@ -5,16 +5,20 @@ import Menu from "./components/Menu";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import MyBets from "./pages/MyBets";
 
 function App() {
   const [user, setUser] = useState(null);
+  const [slip, setSlip] = useState([]);
+  const [loading, setLoading] = useState(Boolean(localStorage.getItem("token")));
 
   // oldal újratöltésekor a mentett tokenből visszaállítjuk a belépést
   useEffect(() => {
     if (localStorage.getItem("token")) {
       api("/auth/me")
         .then(setUser)
-        .catch(() => localStorage.removeItem("token"));
+        .catch(() => localStorage.removeItem("token"))
+        .finally(() => setLoading(false));
     }
   }, []);
 
@@ -26,6 +30,42 @@ function App() {
   function logout() {
     localStorage.removeItem("token");
     setUser(null);
+    setSlip([]);
+  }
+
+  // szorzóra kattintás: ráteszi a szelvényre, vagy leveszi onnan
+  function toggleSelection(event, outcome) {
+    const names = { home: event.home, draw: "Döntetlen", away: event.away };
+    const item = {
+      eventId: event.id,
+      outcomeId: outcome.id,
+      eventName: event.home + " – " + event.away,
+      name: names[outcome.key],
+      odds: outcome.odds,
+    };
+
+    const existing = slip.find((s) => s.eventId === event.id);
+    if (existing && existing.outcomeId === outcome.id) {
+      setSlip(slip.filter((s) => s.eventId !== event.id));
+    } else if (existing) {
+      // ugyanabból a mérkőzésből másik kimenetel
+      setSlip(slip.map((s) => (s.eventId === event.id ? item : s)));
+    } else {
+      setSlip([...slip, item]);
+    }
+  }
+
+  function removeSelection(eventId) {
+    setSlip(slip.filter((s) => s.eventId !== eventId));
+  }
+
+  function betPlaced(newBalance) {
+    setUser({ ...user, balance: newBalance });
+    setSlip([]);
+  }
+
+  if (loading) {
+    return <p className="p-3">Betöltés...</p>;
   }
 
   return (
@@ -33,9 +73,21 @@ function App() {
       <Menu user={user} onLogout={logout} />
       <div className="container-fluid py-3">
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route
+            path="/"
+            element={
+              <Home
+                user={user}
+                slip={slip}
+                onSelect={toggleSelection}
+                onRemove={removeSelection}
+                onPlaced={betPlaced}
+              />
+            }
+          />
           <Route path="/login" element={<Login onLogin={saveLogin} />} />
           <Route path="/register" element={<Register onLogin={saveLogin} />} />
+          <Route path="/my-bets" element={<MyBets user={user} />} />
         </Routes>
       </div>
     </>
