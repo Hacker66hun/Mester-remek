@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Row, Col, ListGroup, Form, Button, ButtonGroup, Alert } from "react-bootstrap";
 import { api } from "../api";
 import EventCard from "../components/EventCard";
+import BetSlip from "../components/BetSlip";
 
 const sportNames = {
   football: "Labdarúgás",
@@ -26,7 +27,7 @@ function sameDay(a, b) {
   return new Date(a).toDateString() === new Date(b).toDateString();
 }
 
-function Home() {
+function Home({ user, slip, onSelect, onRemove, onPlaced }) {
   const [sports, setSports] = useState([]);
   const [competitions, setCompetitions] = useState([]);
   const [events, setEvents] = useState([]);
@@ -57,7 +58,7 @@ function Home() {
     if (sport && e.sport !== sport) return false;
     if (competition && e.competitionId !== competition) return false;
 
-    // keresésnél minden fülön keres
+    // keresésnél minden fülön keresünk
     if (search) {
       const text = (e.home + " " + e.away + " " + e.competition).toLowerCase();
       return text.includes(search.toLowerCase());
@@ -75,6 +76,12 @@ function Home() {
   function chooseSport(slug) {
     setSport(slug);
     setCompetition(null);
+  }
+
+  // ha a mérkőzésből már van tipp a szelvényen, megadja a kimenetel azonosítóját
+  function selectedFor(event) {
+    const item = slip.find((s) => s.eventId === event.id);
+    return item ? item.outcomeId : null;
   }
 
   return (
@@ -115,13 +122,18 @@ function Home() {
         </ListGroup>
       </Col>
 
-      <Col lg={9}>
+      <Col lg={6} className="mb-3">
         {error && <Alert variant="danger">{error}</Alert>}
 
         {featured && !search && (
           <>
             <h5>Kiemelt esemény</h5>
-            <EventCard event={featured} featured />
+            <EventCard
+              event={featured}
+              featured
+              selected={selectedFor(featured)}
+              onSelect={onSelect}
+            />
           </>
         )}
 
@@ -149,8 +161,12 @@ function Home() {
           <p className="text-muted">Nincs a szűrésnek megfelelő mérkőzés.</p>
         )}
         {shownEvents.map((e) => (
-          <EventCard key={e.id} event={e} />
+          <EventCard key={e.id} event={e} selected={selectedFor(e)} onSelect={onSelect} />
         ))}
+      </Col>
+
+      <Col lg={3}>
+        <BetSlip slip={slip} user={user} onRemove={onRemove} onPlaced={onPlaced} />
       </Col>
     </Row>
   );
