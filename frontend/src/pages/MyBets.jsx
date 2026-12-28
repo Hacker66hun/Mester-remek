@@ -21,17 +21,20 @@ function formatMoney(n) {
   return Number(n).toLocaleString("hu-HU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function MyBets({ user }) {
+function MyBets({ user, onRefresh }) {
   const [bets, setBets] = useState([]);
   const [error, setError] = useState("");
 
+  const userId = user ? user.id : null;
+
   useEffect(() => {
-    if (user) {
+    if (userId) {
       api("/bets")
         .then(setBets)
         .catch((err) => setError(err.message));
+      onRefresh(); // egyenleg frissítése (kifizetett nyeremények miatt)
     }
-  }, [user]);
+  }, [userId]);
 
   if (!user) {
     return (
