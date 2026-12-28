@@ -6,6 +6,7 @@ import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyBets from "./pages/MyBets";
+import Admin from "./pages/Admin";
 
 function App() {
   const [user, setUser] = useState(null);
@@ -59,6 +60,13 @@ function App() {
     setSlip(slip.filter((s) => s.eventId !== eventId));
   }
 
+  // a nyeremények kifizetése után frissíteni kell az egyenleget
+  function refreshUser() {
+    api("/auth/me")
+      .then(setUser)
+      .catch(() => {});
+  }
+
   function betPlaced(newBalance) {
     setUser({ ...user, balance: newBalance });
     setSlip([]);
@@ -87,7 +95,8 @@ function App() {
           />
           <Route path="/login" element={<Login onLogin={saveLogin} />} />
           <Route path="/register" element={<Register onLogin={saveLogin} />} />
-          <Route path="/my-bets" element={<MyBets user={user} />} />
+          <Route path="/my-bets" element={<MyBets user={user} onRefresh={refreshUser} />} />
+          <Route path="/admin" element={<Admin user={user} />} />
         </Routes>
       </div>
     </>
