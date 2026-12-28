@@ -4,6 +4,8 @@ import { Link, useNavigate } from "react-router-dom";
 function Menu({ user, onLogout }) {
   const navigate = useNavigate();
 
+  const isAdmin = user && (user.roles.includes("administrator") || user.roles.includes("owner"));
+
   function handleLogout() {
     onLogout();
     navigate("/");
@@ -22,6 +24,7 @@ function Menu({ user, onLogout }) {
             <Nav.Link as={Link} to="/?tab=live">Élő</Nav.Link>
             <Nav.Link as={Link} to="/?tab=finished">Eredmények</Nav.Link>
             {user && <Nav.Link as={Link} to="/my-bets">Fogadásaim</Nav.Link>}
+            {isAdmin && <Nav.Link as={Link} to="/admin">Admin</Nav.Link>}
           </Nav>
 
           {user ? (
