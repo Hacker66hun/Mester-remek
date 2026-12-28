@@ -24,6 +24,7 @@ function Menu({ user, onLogout }) {
             <Nav.Link as={Link} to="/?tab=live">Élő</Nav.Link>
             <Nav.Link as={Link} to="/?tab=finished">Eredmények</Nav.Link>
             {user && <Nav.Link as={Link} to="/my-bets">Fogadásaim</Nav.Link>}
+            {user && <Nav.Link as={Link} to="/wallet">Pénztárca</Nav.Link>}
             {isAdmin && <Nav.Link as={Link} to="/admin">Admin</Nav.Link>}
           </Nav>
 

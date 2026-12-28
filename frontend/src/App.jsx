@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyBets from "./pages/MyBets";
 import Admin from "./pages/Admin";
+import Wallet from "./pages/Wallet";
 
 function App() {
   const [user, setUser] = useState(null);
@@ -96,6 +97,7 @@ function App() {
           <Route path="/login" element={<Login onLogin={saveLogin} />} />
           <Route path="/register" element={<Register onLogin={saveLogin} />} />
           <Route path="/my-bets" element={<MyBets user={user} onRefresh={refreshUser} />} />
+          <Route path="/wallet" element={<Wallet user={user} onRefresh={refreshUser} />} />
           <Route path="/admin" element={<Admin user={user} />} />
         </Routes>
       </div>
