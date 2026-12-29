@@ -1,43 +1,9 @@
 import express from "express";
-import db from "../db.js";
 import auth, { needPermission } from "../authMiddleware.js";
+import { marketTypes } from "../marketTypes.js";
+import { HttpError, sendError, inTransaction, calcReturn, writeAudit } from "../utils.js";
 
 const router = express.Router();
-
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-function sendError(res, err) {
-  if (err instanceof HttpError) {
-    return res.status(err.status).json({ error: err.message });
-  }
-  console.error(err);
-  res.status(500).json({ error: "Szerverhiba" });
-}
-
-// a műveletet egy tranzakcióban futtatja: ha hiba van, mindent visszavon
-async function inTransaction(work) {
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await work(conn);
-    await conn.commit();
-    return result;
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
-  }
-}
-
-function calcReturn(stake, odds) {
-  return Math.floor(Math.round(stake * odds * 10000) / 100) / 100;
-}
 
 // egy fogadás elszámolása, igazat ad vissza, ha a fogadás ezzel lezárult
 async function settleBet(conn, betId, adminId) {
@@ -110,6 +76,7 @@ router.post("/events/:id/start", auth, needPermission("events.manage"), async (r
         "UPDATE market_outcomes o JOIN markets m ON m.id = o.market_id SET o.status = 'suspended' WHERE m.event_id = ?",
         [id]
       );
+      await writeAudit(conn, req.user.id, "event.start", "event", id);
     });
     res.json({ ok: true });
   } catch (err) {
@@ -136,19 +103,24 @@ router.post("/events/:id/result", auth, needPermission("bets.settle"), async (re
         throw new HttpError(400, "A mérkőzés már le van zárva.");
       }
 
-      // az eredményből kiderül, melyik kimenetel nyert
-      let winner = "draw";
-      if (homeScore > awayScore) winner = "home";
-      if (homeScore < awayScore) winner = "away";
+      // minden piacnál kiszámoljuk, melyik kimenetel nyert
+      const [markets] = await conn.query("SELECT id, market_key FROM markets WHERE event_id = ?", [id]);
+      const results = [];
 
-      const [outcomes] = await conn.query(
-        `SELECT o.id, o.outcome_key FROM market_outcomes o
-         JOIN markets m ON m.id = o.market_id
-         WHERE m.event_id = ? AND m.is_main_market = 1`,
-        [id]
-      );
-      if (winner === "draw" && !outcomes.some((o) => o.outcome_key === "draw")) {
-        throw new HttpError(400, "Ennél a mérkőzésnél nem lehet döntetlen.");
+      for (const market of markets) {
+        const type = marketTypes[market.market_key];
+        if (!type) {
+          throw new HttpError(400, `Ismeretlen piactípus: ${market.market_key}`);
+        }
+        const winnerKey = type.winner(homeScore, awayScore);
+
+        const [outcomes] = await conn.query("SELECT id, outcome_key FROM market_outcomes WHERE market_id = ?", [market.id]);
+        if (!outcomes.some((o) => o.outcome_key === winnerKey)) {
+          throw new HttpError(400, "Ennél a mérkőzésnél nem lehet döntetlen.");
+        }
+        outcomes.forEach((o) => {
+          results.push({ id: o.id, result: o.outcome_key === winnerKey ? "won" : "lost" });
+        });
       }
 
       await conn.query(
@@ -156,10 +128,9 @@ router.post("/events/:id/result", auth, needPermission("bets.settle"), async (re
         [homeScore, awayScore, id]
       );
 
-      for (const o of outcomes) {
-        const result = o.outcome_key === winner ? "won" : "lost";
-        await conn.query("UPDATE market_outcomes SET status = ?, result_confirmed_at = NOW() WHERE id = ?", [result, o.id]);
-        await conn.query("UPDATE bet_legs SET status = ?, settled_at = NOW() WHERE outcome_id = ?", [result, o.id]);
+      for (const r of results) {
+        await conn.query("UPDATE market_outcomes SET status = ?, result_confirmed_at = NOW() WHERE id = ?", [r.result, r.id]);
+        await conn.query("UPDATE bet_legs SET status = ?, settled_at = NOW() WHERE outcome_id = ?", [r.result, r.id]);
       }
       await conn.query("UPDATE markets SET status = 'settled' WHERE event_id = ?", [id]);
 
@@ -172,11 +143,7 @@ router.post("/events/:id/result", auth, needPermission("bets.settle"), async (re
         }
       }
 
-      await conn.query(
-        "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details) VALUES (?, 'event.result', 'event', ?, ?)",
-        [req.user.id, String(id), JSON.stringify({ homeScore, awayScore })]
-      );
-
+      await writeAudit(conn, req.user.id, "event.result", "event", id, { homeScore, awayScore });
       return count;
     });
 
