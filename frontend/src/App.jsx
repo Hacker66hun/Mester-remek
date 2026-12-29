@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyBets from "./pages/MyBets";
 import Admin from "./pages/Admin";
+import EventDetails from "./pages/EventDetails";
 import Wallet from "./pages/Wallet";
 
 function App() {
@@ -36,13 +37,14 @@ function App() {
   }
 
   // szorzóra kattintás: ráteszi a szelvényre, vagy leveszi onnan
-  function toggleSelection(event, outcome) {
+  function toggleSelection(event, outcome, market) {
     const names = { home: event.home, draw: "Döntetlen", away: event.away };
     const item = {
       eventId: event.id,
       outcomeId: outcome.id,
       eventName: event.home + " – " + event.away,
-      name: names[outcome.key],
+      name: names[outcome.key] || outcome.name,
+      marketName: market ? market.name : null,
       odds: outcome.odds,
     };
 
@@ -98,6 +100,18 @@ function App() {
           <Route path="/register" element={<Register onLogin={saveLogin} />} />
           <Route path="/my-bets" element={<MyBets user={user} onRefresh={refreshUser} />} />
           <Route path="/wallet" element={<Wallet user={user} onRefresh={refreshUser} />} />
+          <Route
+            path="/events/:id"
+            element={
+              <EventDetails
+                user={user}
+                slip={slip}
+                onSelect={toggleSelection}
+                onRemove={removeSelection}
+                onPlaced={betPlaced}
+              />
+            }
+          />
           <Route path="/admin" element={<Admin user={user} />} />
         </Routes>
       </div>

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Card, Button } from "react-bootstrap";
 
 const labels = { home: "1", draw: "X", away: "2" };
@@ -6,7 +7,7 @@ function formatOdds(odds) {
   return odds.toFixed(2).replace(".", ",");
 }
 
-function statusText(event) {
+export function statusText(event) {
   if (event.status === "live") {
     return `ÉLŐ ${event.clock || ""} · ${event.homeScore}–${event.awayScore}`;
   }
@@ -32,6 +33,11 @@ function EventCard({ event, featured, selected, onSelect }) {
             {event.home} – {event.away}
           </h5>
           <small className={featured ? "" : "text-muted"}>{event.venue}</small>
+          <div>
+            <Link to={"/events/" + event.id} className={featured ? "small text-white" : "small"}>
+              További piacok
+            </Link>
+          </div>
         </div>
 
         <div className="d-flex gap-2">
