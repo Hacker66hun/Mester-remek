@@ -5,16 +5,7 @@ import { api } from "../api";
 import EventCard from "../components/EventCard";
 import BetSlip from "../components/BetSlip";
 
-const sportNames = {
-  football: "Labdarúgás",
-  basketball: "Kosárlabda",
-  tennis: "Tenisz",
-  "ice-hockey": "Jégkorong",
-  handball: "Kézilabda",
-  volleyball: "Röplabda",
-  motorsport: "Motorsport",
-  "american-football": "Amerikai futball",
-};
+import { sportNames } from "../sportNames";
 
 const tabs = [
   ["today", "Ma"],
