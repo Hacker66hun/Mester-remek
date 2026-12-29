@@ -70,7 +70,7 @@ function MyBets({ user, onRefresh }) {
                 <div key={i} className="d-flex justify-content-between mb-1">
                   <span>
                     <strong>{leg.selection}</strong>
-                    <small className="text-muted"> · {leg.event}</small>
+                    <small className="text-muted"> · {leg.event} · {leg.market}</small>
                     {legStatus[leg.status] && <small className="ms-2">({legStatus[leg.status]})</small>}
                   </span>
                   <span>{Number(leg.odds).toFixed(2).replace(".", ",")}</span>

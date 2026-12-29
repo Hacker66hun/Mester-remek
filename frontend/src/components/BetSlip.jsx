@@ -100,7 +100,7 @@ function BetSlip({ slip, user, onRemove, onPlaced }) {
             <ListGroup.Item key={s.eventId} className="d-flex justify-content-between align-items-start">
               <div>
                 <strong>{s.name}</strong>
-                <div className="small text-muted">{s.eventName}</div>
+                <div className="small text-muted">{s.marketName ? s.marketName + " · " : ""}{s.eventName}</div>
               </div>
               <div className="text-nowrap">
                 <strong>{formatOdds(s.odds)}</strong>
