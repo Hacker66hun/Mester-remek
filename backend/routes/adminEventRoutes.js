@@ -79,4 +79,66 @@ router.post("/events", auth, needPermission("events.manage"), async (req, res) =
   }
 });
 
+// Mérkőzés adatainak módosítása (csak fogadható mérkőzésnél)
+router.put("/events/:id", auth, needPermission("events.manage"), async (req, res) => {
+  const id = Number(req.params.id);
+  const { start, closes, venue, note } = req.body || {};
+
+  const startDate = parseDate(start);
+  const closesDate = parseDate(closes);
+
+  if (!startDate || !closesDate) {
+    return res.status(400).json({ error: "Add meg a kezdés és a fogadás zárásának időpontját." });
+  }
+  if (closesDate > startDate) {
+    return res.status(400).json({ error: "A fogadás zárása nem lehet a kezdés után." });
+  }
+
+  try {
+    await inTransaction(async (conn) => {
+      const [events] = await conn.query("SELECT id, status FROM events WHERE id = ? FOR UPDATE", [id]);
+      if (events.length === 0) {
+        throw new HttpError(404, "Nincs ilyen mérkőzés.");
+      }
+      if (events[0].status !== "scheduled") {
+        throw new HttpError(400, "Csak fogadható mérkőzés szerkeszthető.");
+      }
+
+      await conn.query(
+        "UPDATE events SET scheduled_start = ?, betting_closes_at = ?, venue = ?, note = ? WHERE id = ?",
+        [startDate, closesDate, venue || null, note || null, id]
+      );
+      await writeAudit(conn, req.user.id, "event.update", "event", id);
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// Mérkőzés törlése, csak ha nincs rá kötött fogadás
+router.delete("/events/:id", auth, needPermission("events.delete"), async (req, res) => {
+  const id = Number(req.params.id);
+
+  try {
+    await inTransaction(async (conn) => {
+      const [events] = await conn.query("SELECT id FROM events WHERE id = ? FOR UPDATE", [id]);
+      if (events.length === 0) {
+        throw new HttpError(404, "Nincs ilyen mérkőzés.");
+      }
+
+      const [legs] = await conn.query("SELECT COUNT(*) AS total FROM bet_legs WHERE event_id = ?", [id]);
+      if (legs[0].total > 0) {
+        throw new HttpError(400, "A mérkőzésre már kötöttek fogadást, ezért nem törölhető.");
+      }
+
+      await conn.query("DELETE FROM events WHERE id = ?", [id]); // a piacok és kimenetelek vele törlődnek
+      await writeAudit(conn, req.user.id, "event.delete", "event", id);
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 export default router;
