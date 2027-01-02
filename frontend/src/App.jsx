@@ -7,6 +7,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import MyBets from "./pages/MyBets";
 import Admin from "./pages/Admin";
+import AdminGuard from "./components/AdminGuard";
 import EventDetails from "./pages/EventDetails";
 import Wallet from "./pages/Wallet";
 
@@ -112,7 +113,7 @@ function App() {
               />
             }
           />
-          <Route path="/admin" element={<Admin user={user} />} />
+          <Route path="/admin" element={<AdminGuard user={user}><Admin /></AdminGuard>} />
         </Routes>
       </div>
     </>

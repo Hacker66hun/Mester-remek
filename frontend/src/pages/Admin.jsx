@@ -1,14 +1,11 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { Table, Button, Form, Alert } from "react-bootstrap";
 import { api } from "../api";
 
-function Admin({ user }) {
+function Admin() {
   const [events, setEvents] = useState([]);
   const [scores, setScores] = useState({});
   const [message, setMessage] = useState(null);
-
-  const isAdmin = Boolean(user && (user.roles.includes("administrator") || user.roles.includes("owner")));
 
   function loadEvents() {
     api("/events")
@@ -17,10 +14,8 @@ function Admin({ user }) {
   }
 
   useEffect(() => {
-    if (isAdmin) {
-      loadEvents();
-    }
-  }, [isAdmin]);
+    loadEvents();
+  }, []);
 
   function changeScore(eventId, side, value) {
     const current = scores[eventId] || {};
@@ -58,22 +53,11 @@ function Admin({ user }) {
     }
   }
 
-  if (!user) {
-    return (
-      <Alert variant="info">
-        Az admin felülethez <Link to="/login">jelentkezz be</Link>.
-      </Alert>
-    );
-  }
-  if (!isAdmin) {
-    return <Alert variant="danger">Ehhez az oldalhoz nincs jogosultságod.</Alert>;
-  }
-
   return (
-    <div className="col-lg-10 mx-auto">
-      <h3 className="mb-3">Mérkőzések kezelése</h3>
+    <div>
+      <h3 className="mb-3">Eredmények rögzítése</h3>
       <p className="text-muted">
-        Az eredmény rögzítésekor a mérkőzés lezárul, a rá kötött fogadások pedig elszámolódnak.
+        Az eredmény rögzítésekor a mérkőzés lezárul, a rá kötött fogadások pedig elszámolódnak (az összes piacon).
       </p>
 
       {message && (
