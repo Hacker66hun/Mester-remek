@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Table, Button, Form, Row, Col, Card, Alert, Badge } from "react-bootstrap";
 import { api } from "../api";
 import { sportNames } from "../sportNames";
@@ -152,6 +153,7 @@ function AdminEvents() {
             <th>Mérkőzés</th>
             <th>Kezdés</th>
             <th>Állapot</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -166,6 +168,11 @@ function AdminEvents() {
                 <Badge bg={e.status === "scheduled" ? "success" : e.status === "live" ? "danger" : "secondary"}>
                   {statusNames[e.status] || e.status}
                 </Badge>
+              </td>
+              <td className="text-end">
+                <Button as={Link} to={"/admin/events/" + e.id} size="sm" variant="outline-dark">
+                  Szerkesztés
+                </Button>
               </td>
             </tr>
           ))}
