@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Alert } from "react-bootstrap";
+import AdminMenu from "./AdminMenu";
 
 // az admin oldalakat veszi körbe: csak adminisztrátor vagy tulajdonos láthatja őket
 function AdminGuard({ user, children }) {
@@ -18,6 +19,7 @@ function AdminGuard({ user, children }) {
 
   return (
     <div className="col-lg-10 mx-auto">
+      <AdminMenu />
       {children}
     </div>
   );
