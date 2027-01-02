@@ -1,7 +1,13 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Button, Form, Row, Col, Card, Alert } from "react-bootstrap";
+import { Table, Button, Form, Row, Col, Card, Alert, Badge } from "react-bootstrap";
 import { api } from "../api";
+
+// a hozzáadható piacok és a kimenetelek nevei
+const extraMarkets = {
+  over_under_2_5: { name: "Gólok száma (2,5)", labels: ["Több mint 2,5 gól", "Kevesebb mint 2,5 gól"] },
+  btts: { name: "Mindkét csapat szerez gólt", labels: ["Igen", "Nem"] },
+};
 
 // az ISO időpontot a datetime-local mező formátumára alakítja
 function toLocalInput(iso) {
@@ -16,6 +22,8 @@ function AdminEventEdit() {
 
   const [event, setEvent] = useState(null);
   const [form, setForm] = useState({ start: "", closes: "", venue: "", note: "" });
+  const [odds, setOdds] = useState({});
+  const [newMarket, setNewMarket] = useState({ type: "over_under_2_5", odds1: "", odds2: "" });
   const [message, setMessage] = useState(null);
 
   function load() {
@@ -28,6 +36,9 @@ function AdminEventEdit() {
           venue: data.venue || "",
           note: data.note || "",
         });
+        const values = {};
+        data.markets.forEach((m) => m.outcomes.forEach((o) => (values[o.id] = String(o.odds))));
+        setOdds(values);
       })
       .catch((err) => setMessage({ type: "danger", text: err.message }));
   }
@@ -62,6 +73,33 @@ function AdminEventEdit() {
     );
   }
 
+  function saveOdds(outcomeId) {
+    run(
+      () => api(`/admin/outcomes/${outcomeId}/odds`, "PATCH", { odds: Number(odds[outcomeId]) }),
+      "A szorzó módosítva."
+    );
+  }
+
+  function toggleMarket(market) {
+    const status = market.status === "open" ? "suspended" : "open";
+    run(
+      () => api("/admin/markets/" + market.id, "PATCH", { status }),
+      status === "suspended" ? "A piac felfüggesztve." : "A piac újra nyitva."
+    );
+  }
+
+  function addMarket(e) {
+    e.preventDefault();
+    run(
+      () =>
+        api(`/admin/events/${id}/markets`, "POST", {
+          type: newMarket.type,
+          odds: [Number(newMarket.odds1), Number(newMarket.odds2)],
+        }),
+      "A piac hozzáadva."
+    );
+  }
+
   async function deleteEvent() {
     if (!window.confirm("Biztosan törlöd a mérkőzést?")) {
       return;
@@ -79,6 +117,7 @@ function AdminEventEdit() {
   }
 
   const editable = event.status === "scheduled";
+  const labels = extraMarkets[newMarket.type].labels;
 
   return (
     <div>
@@ -122,6 +161,80 @@ function AdminEventEdit() {
           </Form>
         </Card.Body>
       </Card>
+
+      {event.markets.map((market) => (
+        <Card className="mb-3" key={market.id}>
+          <Card.Header className="d-flex justify-content-between align-items-center">
+            <span>
+              {market.name}{" "}
+              {market.status !== "open" && <Badge bg="secondary">{market.status === "suspended" ? "Felfüggesztve" : "Lezárva"}</Badge>}
+            </span>
+            {editable && (
+              <Button size="sm" variant="outline-secondary" onClick={() => toggleMarket(market)}>
+                {market.status === "open" ? "Felfüggesztés" : "Újranyitás"}
+              </Button>
+            )}
+          </Card.Header>
+          <Table className="mb-0" responsive>
+            <tbody>
+              {market.outcomes.map((o) => (
+                <tr key={o.id}>
+                  <td>{o.name}</td>
+                  <td style={{ width: "140px" }}>
+                    <Form.Control
+                      type="number"
+                      step="0.01"
+                      size="sm"
+                      disabled={!editable}
+                      value={odds[o.id] ?? ""}
+                      onChange={(e) => setOdds({ ...odds, [o.id]: e.target.value })}
+                    />
+                  </td>
+                  <td className="text-end" style={{ width: "110px" }}>
+                    <Button size="sm" variant="success" disabled={!editable} onClick={() => saveOdds(o.id)}>
+                      Mentés
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      ))}
+
+      {editable && (
+        <Card className="mb-4">
+          <Card.Header>Új piac hozzáadása</Card.Header>
+          <Card.Body>
+            <Form onSubmit={addMarket}>
+              <Row>
+                <Col md={4} className="mb-3">
+                  <Form.Label>Piac</Form.Label>
+                  <Form.Select value={newMarket.type} onChange={(e) => setNewMarket({ ...newMarket, type: e.target.value })}>
+                    {Object.entries(extraMarkets).map(([key, m]) => (
+                      <option key={key} value={key}>{m.name}</option>
+                    ))}
+                  </Form.Select>
+                </Col>
+                <Col md={3} className="mb-3">
+                  <Form.Label>{labels[0]}</Form.Label>
+                  <Form.Control type="number" step="0.01" value={newMarket.odds1} onChange={(e) => setNewMarket({ ...newMarket, odds1: e.target.value })} />
+                </Col>
+                <Col md={3} className="mb-3">
+                  <Form.Label>{labels[1]}</Form.Label>
+                  <Form.Control type="number" step="0.01" value={newMarket.odds2} onChange={(e) => setNewMarket({ ...newMarket, odds2: e.target.value })} />
+                </Col>
+                <Col md={2} className="mb-3 d-flex align-items-end">
+                  <Button type="submit" className="w-100">Hozzáadás</Button>
+                </Col>
+              </Row>
+            </Form>
+            <Form.Text className="text-muted">
+              Az eredmény rögzítésekor ezek a piacok is automatikusan elszámolódnak.
+            </Form.Text>
+          </Card.Body>
+        </Card>
+      )}
 
       <Button variant="outline-danger" onClick={deleteEvent}>
         Mérkőzés törlése
